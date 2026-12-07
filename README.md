@@ -6,6 +6,27 @@ A working reference implementation: smartwatch → secure ingest API → clinica
 
 **Author:** Nicolas E. Santiago
 **License:** Apache-2.0 — see [LICENSE](LICENSE).
+**Version:** 2.0.0 — Clinical Core (Package 2, Dec 7, 2026).
+
+---
+
+## Package 2 — Clinical Core
+
+Package 1 proved the pipeline end-to-end. Package 2 upgrades it from prototype to something you can put in front of a clinical safety committee: real deterioration scoring, a lifecycle-managed alerting system with escalation and alarm-fatigue controls, versioned rules, FHIR R4 interoperability, ward-scoped ABAC, idempotent ingest, and the full on-device capture code.
+
+| Area | Delivered |
+|---|---|
+| Deterioration scoring | Full NEWS2 implementation (both SpO2 scales, supplemental O2, ACVPU) computed on every batch, banded low / low-medium / medium / high |
+| Alert lifecycle | active → acked → resolved state machine, suppression windows, automatic escalation of unacknowledged criticals, mandatory ack trail |
+| Rules engine | DB-backed, versioned, hot-reloadable. Three rule kinds: threshold, dwell (sustained breach), news (score/band change) |
+| Interoperability | FHIR R4 façade — CapabilityStatement, Patient, Observation, Bundle. Any EMR can pull without custom integration |
+| Auth & authz | JWT with role + ward claims; every patient query ward-scoped by ABAC |
+| Ingest hardening | Per-sample UUID idempotency; replay window; plausibility gates; batch partial acceptance |
+| Watch client | Complete Wear OS module — Keystore-backed credentials, Room outbox, WorkManager sync with exponential backoff, pairing flow |
+| Ops | Docker Compose (Postgres + app), Alembic-ready models, structured audit log on every read/write, pytest suite |
+| Validation | Bland–Altman agreement harness for the clinical validation study the regulator will ask for |
+
+**Layout migration:** Package 2 replaces Package 1's flat `server.py` monolith with the `app/` package below. `server.py` has been removed from the repo; `dashboard.html` and `simulator.py` are the v2 editions.
 
 ---
 
@@ -13,7 +34,7 @@ A working reference implementation: smartwatch → secure ingest API → clinica
 
 ```
 ┌──────────────┐   BLE    ┌──────────────┐   TLS    ┌────────────────────────────┐
-│  Smartwatch  │ ───────► │ Phone bridge │ ───────► │  Edge Gateway (hospital)   │
+│  Smartwatch  │ ───────► │  Phone bridge │ ───────► │  Edge Gateway (hospital)   │
 │ (Wear OS /   │          │ (optional)   │          │  mTLS termination, queue   │
 │  watchOS)    │          └──────────────┘          └─────────────┬──────────────┘
 │              │   LTE/Wi-Fi (direct mode)                        │
@@ -25,7 +46,9 @@ A working reference implementation: smartwatch → secure ingest API → clinica
                                         │  ├ device auth + replay protection     │
                                         │  ├ plausibility filter (artifact drop) │
                                         │  ├ LOINC-coded observation store       │
-                                        │  ├ rules engine → alerts               │
+                                        │  ├ NEWS2 scoring + alert lifecycle     │
+                                        │  ├ versioned rules engine              │
+                                        │  ├ FHIR R4 façade                      │
                                         │  ├ audit log (every read & write)      │
                                         │  └ WebSocket fan-out                   │
                                         └───────────┬───────────────┬────────────┘
@@ -47,29 +70,75 @@ Two transport modes for the watch:
 
 ```
 sg-medical/
-├── server.py            # backend: ingest, store, alerts, WS, auth
-├── dashboard.html       # clinician console served at /
-├── simulator.py         # emulates the watch's upload path
-└── demo_credentials.json  # generated on first run
+├── docker-compose.yml
+├── Dockerfile
+├── requirements.txt
+├── .env.example
+├── app/
+│   ├── __init__.py
+│   ├── config.py
+│   ├── db.py
+│   ├── models.py
+│   ├── security.py
+│   ├── ews.py
+│   ├── rules.py
+│   ├── hub.py
+│   ├── schemas.py
+│   ├── api.py
+│   └── main.py
+├── dashboard.html
+├── simulator.py
+├── validate.py
+├── tests/
+│   ├── test_ews.py
+│   ├── test_rules.py
+│   └── test_ingest.py
+└── watch/
+    ├── PairingActivity.kt
+    ├── VitalsService.kt
+    ├── SampleOutbox.kt
+    └── SyncWorker.kt
 ```
 
-The watch-side capture design (Wear OS / watchOS) lives in [docs/watch-side-capture.md](docs/watch-side-capture.md).
+The watch-side capture design (Wear OS / watchOS) lives in [docs/watch-side-capture.md](docs/watch-side-capture.md). `demo_credentials.json` is generated on first run.
 
 ---
 
 ## 3. Running it
 
 ```bash
-pip install fastapi uvicorn sqlalchemy pyjwt requests
+# Option A — Compose (Postgres + app)
+export SG_JWT_SECRET=$(openssl rand -hex 32)
+docker compose up --build
 
-uvicorn server:app --reload --port 8000     # terminal 1 — "main computer"
-python simulator.py                          # terminal 2 — the watch
-# open http://localhost:8000  →  dr.tan / sgdemo
+# Option B — local
+pip install -r requirements.txt
+SG_DB_URL=sqlite:///./sg.db uvicorn app.main:app --reload --port 8000
+
+# in a second terminal
+python simulator.py
+
+# open http://localhost:8000 → dr.tan / sgdemo
+# try switching to nurse.lee — Resp 3A patients disappear (ABAC working)
+
+# tests
+pytest -q
+
+# validation study (once you have subject data)
+python validate.py validation.csv
 ```
 
 The clinician console is served at http://localhost:8000/. Login with dr.tan / sgdemo.
 
-You'll see live heart rate, SpO2, temperature and respiratory rate streaming into the console, with a critical hypoxaemia alert every ~3.5 minutes when the simulator's desaturation episode fires.
+You'll see live heart rate, SpO2, temperature and respiratory rate streaming into the console, with a NEWS2 tile and alert lifecycle buttons (Ack / Resolve). The simulator fires a desaturation episode every 47 ticks and a hypertensive spike every 89 ticks.
+
+Expected simulator output once running:
+
+```
+[012] Tan Ah Kow         n=5 news= 0 (low       ) alerts=0
+[047] Tan Ah Kow         n=5 news= 7 (high      ) alerts=2      ← desaturation episode
+[048] Lim Siew Mei       n=5 news= 3 (low-medium) alerts=1
+```
 
 ---
 
@@ -81,9 +150,9 @@ You'll see live heart rate, SpO2, temperature and respiratory rate streaming int
 | Replay | X-Timestamp ±300s window | Per-request nonce cache + monotonic counter |
 | Transport | TLS (terminated at gateway) | TLS 1.3, pinned certs on device |
 | Clinician auth | JWT, 60-min TTL | Hospital OIDC/SSO + hardware MFA |
-| Authorization | Role claim present, not yet enforced per-route | ABAC: clinician sees only their ward's patients |
+| Authorization | JWT role + ward claims; every patient query ward-scoped (ABAC) | Hospital OIDC/SSO + hardware MFA |
 | Audit | Every read/write on patient data logged | Append-only WORM store, SIEM export |
-| Data at rest | SQLite file (demo) | Postgres TDE, column-level encryption on identifiers |
+| Data at rest | SQLite file (demo) or Postgres via Compose | Postgres TDE, column-level encryption on identifiers |
 | Retention | Unbounded | Policy engine: vitals 7y, audit 10y, raw waveform 48h |
 | De-identification | Not implemented | Pseudonymisation layer for research extracts |
 
@@ -93,14 +162,32 @@ Singapore-specific: the system touches PDPA (consent, purpose limitation, breach
 
 ## 5. What to build next
 
-1. **Persistence upgrade** — Postgres + TimescaleDB hypertable on observations; the composite index already matches the access pattern.
-2. **AuthN/AuthZ** — swap the demo login for OIDC, enforce per-ward scoping on every query.
-3. **FHIR façade** — expose Observation and Patient as /fhir/Observation so the hospital EMR (Epic/Cerner) can pull without a custom integration.
-4. **Real rules engine** — replace the hard-coded threshold list with configurable, versioned rules: sustained-dwell conditions (SpO2 < 90% for 3 consecutive minutes), NEWS2/MEWS composite scores, per-patient baselines from admission history.
-5. **EWS scoring** — compute NEWS2 on every batch; that's the number clinicians actually act on, more than any single vital.
-6. **Alarm fatigue controls** — tiered escalation, quiet hours for info, mandatory acknowledgement SLAs on critical, and a monthly false-positive review. This is the single biggest failure mode of inpatient monitoring systems.
-7. **Offline resilience** — the outbox pattern on the watch plus a durable queue (Kafka/Redis Streams) between gateway and ingest, so a network blip doesn't drop observations.
-8. **Clinical validation** — agreement study of the watch's SpO2/HR against a reference pulse oximeter and ECG across skin tones and perfusion states. Optical sensors have documented accuracy disparities; don't ship without measuring it.
+Package 2 delivered most of the v1 roadmap — Postgres (via Compose), per-ward ABAC, the FHIR façade, the versioned rules engine, NEWS2 scoring, alarm-fatigue controls (cooldowns, escalation, ack trail), the watch outbox, and the validation harness. What remains:
+
+1. **Persistence upgrade** — TimescaleDB hypertable on observations; the composite index already matches the access pattern.
+2. **AuthN/AuthZ** — swap the demo login for OIDC (ward scoping itself is already enforced on every query).
+3. **Rules authoring UI** — the PATCH endpoint exists; a clinical informatics portal with a review/approve workflow is still needed.
+4. **Multi-tenant isolation** — single hospital today; row-level security in Postgres + a tenant column for more.
+5. **Alembic migrations** — models are ready; `alembic init` + autogenerate on first deploy.
+6. **Key rotation** — one static API key per device today; device cert provisioning (EST/SCEP), auto-rotate on 90 days.
+7. **Observability** — structured prints today; OpenTelemetry → Prometheus/Grafana, with an SLO on alert→ack latency.
+8. **Clinical evidence** — `validate.py` is the harness; ethics approval → recruit 50+ subjects across skin tones and perfusion states.
+
+---
+
+## 6. What's deliberately still open
+
+| Gap | Why it's not in this package | Next step |
+|---|---|---|
+| ACVPU consciousness | Wrist sensor can't determine it | Ward-nurse manual entry, folded into the panel before scoring |
+| Real rules authoring UI | PATCH endpoint exists; no UI | Clinical informatics portal with review/approve workflow |
+| Multi-tenant isolation | Single hospital | Row-level security in Postgres + tenant column |
+| Alembic migrations | Models are ready | alembic init + autogenerate on first deploy |
+| Key rotation | One static API key per device | Device cert provisioning (EST/SCEP), auto-rotate on 90d |
+| Observability | Structured prints | OpenTelemetry → Prometheus/Grafana; SLO on alert→ack latency |
+| Clinical evidence | validate.py is the harness | Ethics approval → recruit 50+ subjects across skin tones and perfusion states |
+
+The two areas where a real deployment will fail without more work are alarm fatigue tuning (expect to spend weeks in the ward after go-live adjusting cooldowns and thresholds with the nursing staff) and SpO2 accuracy across skin pigmentation — published data shows consumer optical sensors can over-read SpO2 in darker skin tones by several percentage points. Measure it in your own validation study, don't assume the vendor's numbers transfer.
 
 ---
 
