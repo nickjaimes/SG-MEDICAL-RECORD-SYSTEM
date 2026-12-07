@@ -1,38 +1,51 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>SG MEDICAL RECORD SYSTEM — Clinician Console</title>
+<html lang="en"><head><meta charset="utf-8">
+<title>SG MEDICAL RECORD SYSTEM — v2</title>
 <style>
-  :root { --bg:#0b1220; --card:#131c2e; --line:#22304a; --txt:#e6edf7;
-          --dim:#8ba0bf; --ok:#39d98a; --warn:#f5b544; --crit:#ff5c5c; }
+  :root { --bg:#0b1220; --card:#131c2e; --line:#22304a; --txt:#e6edf7; --dim:#8ba0bf;
+          --ok:#39d98a; --warn:#f5b544; --crit:#ff5c5c; --info:#7aa2ff; }
   * { box-sizing:border-box; }
   body { margin:0; font:14px/1.5 ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;
          background:var(--bg); color:var(--txt); }
-  header { display:flex; align-items:center; gap:16px; padding:14px 22px;
+  header { display:flex; align-items:center; gap:14px; padding:12px 22px;
            border-bottom:1px solid var(--line); background:#0e1728; }
-  header h1 { font-size:15px; letter-spacing:.14em; margin:0; font-weight:600; }
-  header .mrn { color:var(--dim); font-size:12px; margin-left:auto; }
-  main { display:grid; grid-template-columns: 1fr 320px; gap:18px; padding:18px 22px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; }
+  header h1 { font-size:14px; letter-spacing:.14em; margin:0; font-weight:600; }
+  select { background:#0b1220; color:var(--txt); border:1px solid var(--line);
+           border-radius:8px; padding:6px 10px; font-size:13px; }
+  #who { color:var(--dim); font-size:12px; margin-left:auto; }
+  main { display:grid; grid-template-columns:1fr 340px; gap:16px; padding:16px 22px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px;
-          padding:14px 16px; }
+          padding:12px 14px; position:relative; }
   .card .label { color:var(--dim); font-size:11px; letter-spacing:.1em; text-transform:uppercase; }
-  .card .value { font-size:34px; font-weight:650; font-variant-numeric:tabular-nums; margin:4px 0 2px; }
-  .card .unit { font-size:13px; color:var(--dim); margin-left:4px; }
-  canvas { width:100%; height:44px; display:block; }
+  .card .value { font-size:32px; font-weight:650; font-variant-numeric:tabular-nums; margin:4px 0 2px; }
+  .card .unit { font-size:12px; color:var(--dim); margin-left:4px; }
+  canvas { width:100%; height:40px; display:block; }
+  .news-card { grid-column:1/-1; display:flex; gap:22px; align-items:center; }
+  .news-score { font-size:52px; font-weight:700; line-height:1; }
+  .band { padding:4px 12px; border-radius:999px; font-size:12px; font-weight:600;
+          letter-spacing:.08em; text-transform:uppercase; }
+  .band.low        { background:#123d2a; color:var(--ok); }
+  .band.low-medium { background:#3a3212; color:var(--warn); }
+  .band.medium     { background:#3a2212; color:#ff9147; }
+  .band.high       { background:#3a1212; color:var(--crit); }
   aside { background:var(--card); border:1px solid var(--line); border-radius:12px;
           padding:14px 16px; height:fit-content; }
   aside h2 { font-size:12px; letter-spacing:.12em; text-transform:uppercase;
              color:var(--dim); margin:0 0 10px; }
   .alert { border-left:3px solid var(--warn); padding:8px 10px; margin-bottom:8px;
-           background:#182238; border-radius:0 8px 8px 0; font-size:13px; }
+           background:#182238; border-radius:0 8px 8px 0; font-size:13px; position:relative; }
   .alert.critical { border-color:var(--crit); }
+  .alert.escalated { animation:pulse 1.6s infinite; }
+  @keyframes pulse { 0%,100% { background:#182238 } 50% { background:#2a1826 } }
   .alert .sev { font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--warn); }
   .alert.critical .sev { color:var(--crit); }
-  .alert button { float:right; background:transparent; border:1px solid var(--line);
-                  color:var(--dim); border-radius:6px; font-size:11px; cursor:pointer;
-                  padding:2px 8px; }
+  .alert .btns { margin-top:6px; }
+  .alert button { background:transparent; border:1px solid var(--line); color:var(--dim);
+                  border-radius:6px; font-size:11px; cursor:pointer; padding:2px 8px;
+                  margin-right:4px; }
+  .alert button:hover { color:var(--txt); border-color:var(--dim); }
+  .alert .meta { color:var(--dim); font-size:11px; margin-top:2px; }
   #login { max-width:340px; margin:80px auto; }
   #login input { width:100%; padding:10px; margin-bottom:10px; border-radius:8px;
                  border:1px solid var(--line); background:#0e1728; color:var(--txt); }
@@ -40,145 +53,173 @@
                   background:#2f6fed; color:#fff; font-weight:600; cursor:pointer; }
   .dot { width:8px; height:8px; border-radius:50%; background:var(--crit); display:inline-block; }
   .dot.on { background:var(--ok); }
-</style>
-</head>
-<body>
+</style></head><body>
 
-<div id="login">
-  <div class="card">
-    <h1 style="font-size:14px;letter-spacing:.14em;margin:0 0 16px">SG MEDICAL RECORD SYSTEM</h1>
-    <input id="u" placeholder="username (dr.tan)" value="dr.tan">
-    <input id="p" placeholder="password" type="password" value="sgdemo">
-    <button onclick="doLogin()">Sign in</button>
-    <p id="err" style="color:var(--crit);font-size:12px;height:14px"></p>
-  </div>
-</div>
+<div id="login"><div class="card">
+  <h1 style="font-size:13px;letter-spacing:.14em;margin:0 0 14px">SG MEDICAL RECORD SYSTEM</h1>
+  <input id="u" value="dr.tan"><input id="p" type="password" value="sgdemo">
+  <button onclick="doLogin()">Sign in</button>
+  <p id="err" style="color:var(--crit);font-size:12px;height:14px"></p>
+</div></div>
 
 <div id="app" style="display:none">
-  <header>
-    <span class="dot on" id="live"></span>
-    <h1>LIVE MONITORING</h1>
-    <span class="mrn" id="who"></span>
-  </header>
-  <main>
-    <div class="grid" id="cards"></div>
-    <aside>
-      <h2>Alerts</h2>
-      <div id="alerts"><p style="color:var(--dim);font-size:13px">No alerts.</p></div>
-    </aside>
-  </main>
+<header>
+  <span class="dot on" id="live"></span>
+  <h1>LIVE MONITORING</h1>
+  <select id="sel" onchange="switchPatient()"></select>
+  <span id="who"></span>
+</header>
+<main>
+  <div class="grid" id="cards"></div>
+  <aside>
+    <h2>Alerts</h2>
+    <div id="alerts"><p style="color:var(--dim);font-size:13px">No alerts.</p></div>
+  </aside>
+</main>
 </div>
 
 <script>
 const CARDS = [
-  { code:"8867-4", label:"Heart rate",    color:"#ff6b6b" },
-  { code:"2708-6", label:"SpO2",          color:"#4dd4ac" },
-  { code:"8310-5", label:"Temperature",   color:"#f5b544" },
-  { code:"9279-1", label:"Resp. rate",    color:"#7aa2ff" },
+  { code:"8867-4", label:"Heart rate",  color:"#ff6b6b" },
+  { code:"2708-6", label:"SpO2",        color:"#4dd4ac" },
+  { code:"8480-6", label:"Systolic BP", color:"#7aa2ff" },
+  { code:"9279-1", label:"Resp. rate",  color:"#c99dff" },
+  { code:"8310-5", label:"Temperature", color:"#f5b544" },
 ];
-const buf = {};           // code -> [{v,t}]
-let patientId = null, token = null, ws = null;
+const UNIT = {"8867-4":"bpm","2708-6":"%","8480-6":"mmHg","9279-1":"/min","8310-5":"°C"};
+const buf = {};
+let token=null, patients=[], patientId=null, ws=null;
 
 async function doLogin() {
-  const r = await fetch("/api/v1/auth/token", {
-    method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({username:u.value, password:p.value})
-  });
-  if (!r.ok) { document.getElementById("err").textContent = "Login failed"; return; }
+  const r = await fetch("/api/v1/auth/token", {method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({username:u.value, password:p.value})});
+  if (!r.ok) { document.getElementById("err").textContent="Login failed"; return; }
   token = (await r.json()).access_token;
+  patients = await api("/api/v1/patients");
+  sel.innerHTML = patients.map(p => `<option value="${p.id}">${p.name} · ${p.ward}</option>`).join("");
+  patientId = patients[0].id;
+  await switchPatient();
+  document.getElementById("login").style.display="none";
+  document.getElementById("app").style.display="block";
+  openSocket();
+}
 
-  const pts = await api("/api/v1/patients");
-  patientId = pts[0].id;
-  document.getElementById("who").textContent = `${pts[0].name} · ${pts[0].mrn} · ${pts[0].ward}`;
+function api(path, opts={}) {
+  return fetch(path, {...opts, headers:{Authorization:`Bearer ${token}`,
+    "Content-Type":"application/json", ...(opts.headers||{})}}).then(r=>r.json());
+}
+
+async function switchPatient() {
+  patientId = sel.value;
+  const p = patients.find(x => x.id === patientId);
+  document.getElementById("who").textContent =
+    `${p.mrn} · ${p.ward}${p.on_oxygen ? " · on O₂" : ""} · SpO2 scale ${p.spo2_scale}`;
+  for (const k of Object.keys(buf)) delete buf[k];
+  alerts.innerHTML = '<p style="color:var(--dim);font-size:13px">Loading…</p>';
 
   buildCards();
   const hist = await api(`/api/v1/patients/${patientId}/vitals?minutes=30&limit=400`);
   hist.forEach(o => push(o.code, o.value, o.t, false));
   render();
 
-  const alerts = await api(`/api/v1/patients/${patientId}/alerts`);
-  alerts.forEach(a => addAlert(a));
+  const news = await api(`/api/v1/patients/${patientId}/news?limit=1`);
+  if (news.length) setNews(news[news.length-1].score, news[news.length-1].band);
 
-  document.getElementById("login").style.display = "none";
-  document.getElementById("app").style.display = "block";
-  openSocket();
-}
-
-function api(path) {
-  return fetch(path, { headers:{ Authorization:`Bearer ${token}` } }).then(r => r.json());
+  alerts.innerHTML = "";
+  const list = await api(`/api/v1/patients/${patientId}/alerts`);
+  list.length ? list.forEach(addAlert) : alerts.innerHTML =
+    '<p style="color:var(--dim);font-size:13px">No alerts.</p>';
 }
 
 function buildCards() {
-  cards.innerHTML = CARDS.map(c => `
+  cards.innerHTML =
+    `<div class="card news-card">
+       <div>
+         <div class="label">NEWS2</div>
+         <div class="news-score" id="news-score">—</div>
+       </div>
+       <div><span class="band low" id="news-band">—</span></div>
+       <div style="margin-left:auto;color:var(--dim);font-size:12px" id="news-hint"></div>
+     </div>`
+    + CARDS.map(c=>`
     <div class="card">
       <div class="label">${c.label}</div>
-      <div class="value"><span id="v-${c.code}">—</span><span class="unit" id="u-${c.code}"></span></div>
+      <div class="value"><span id="v-${c.code}">—</span><span class="unit">${UNIT[c.code]||""}</span></div>
       <canvas id="c-${c.code}"></canvas>
     </div>`).join("");
 }
 
-function push(code, value, t, draw = true) {
-  if (!CARDS.some(c => c.code === code)) return;
-  (buf[code] ||= []).push({ v:value, t });
+function setNews(score, band) {
+  const s = document.getElementById("news-score");
+  const b = document.getElementById("news-band");
+  const h = document.getElementById("news-hint");
+  if (!s) return;
+  s.textContent = score;
+  b.textContent = band;
+  b.className = "band " + band;
+  h.textContent = {low:"routine 12-hourly", "low-medium":"hourly obs, RN review",
+                   medium:"urgent clinician review", high:"emergency response"}[band] || "";
+}
+
+function push(code, value, t, draw=true) {
+  if (!CARDS.some(c=>c.code===code)) return;
+  (buf[code] ||= []).push({v:value, t});
   if (buf[code].length > 120) buf[code].shift();
   if (draw) render();
 }
 
 function render() {
   CARDS.forEach(c => {
-    const arr = buf[c.code] || [];
-    const el = document.getElementById(`v-${c.code}`);
-    if (!el) return;
-    if (!arr.length) return;
-    const last = arr[arr.length - 1].v;
+    const arr = buf[c.code] || []; if (!arr.length) return;
+    const el = document.getElementById(`v-${c.code}`); if (!el) return;
+    const last = arr[arr.length-1].v;
     el.textContent = Number.isInteger(last) ? last : last.toFixed(1);
-    document.getElementById(`u-${c.code}`).textContent = unitFor(c.code);
-    spark(document.getElementById(`c-${c.code}`), arr.map(p => p.v), c.color);
+    spark(document.getElementById(`c-${c.code}`), arr.map(p=>p.v), c.color);
   });
-}
-
-function unitFor(code) {
-  return {"8867-4":"bpm","2708-6":"%","8310-5":"°C","9279-1":"/min"}[code] || "";
 }
 
 function spark(canvas, data, color) {
   const dpr = devicePixelRatio || 1;
-  const w = canvas.width  = canvas.clientWidth  * dpr;
+  const w = canvas.width = canvas.clientWidth * dpr;
   const h = canvas.height = canvas.clientHeight * dpr;
   const ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, w, h);
+  ctx.clearRect(0,0,w,h);
   if (data.length < 2) return;
-  const min = Math.min(...data), max = Math.max(...data);
-  const pad = (max - min) * 0.2 || 1;
-  const lo = min - pad, hi = max + pad;
+  const min=Math.min(...data), max=Math.max(...data);
+  const pad=(max-min)*0.2 || 1, lo=min-pad, hi=max+pad;
   ctx.beginPath();
-  data.forEach((v, i) => {
-    const x = i / (data.length - 1) * w;
-    const y = h - (v - lo) / (hi - lo) * h;
-    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-  });
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2 * dpr;
-  ctx.lineJoin = "round";
-  ctx.stroke();
+  data.forEach((v,i)=>{ const x=i/(data.length-1)*w, y=h-(v-lo)/(hi-lo)*h;
+    i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
+  ctx.strokeStyle=color; ctx.lineWidth=2*dpr; ctx.lineJoin="round"; ctx.stroke();
 }
 
 function addAlert(a) {
-  const box = document.getElementById("alerts");
-  if (box.querySelector("p")) box.innerHTML = "";
-  const div = document.createElement("div");
-  div.className = "alert " + a.severity;
-  div.innerHTML = `<span class="sev">${a.severity}</span>
-    ${a.acked ? "" : `<button onclick="ack(${a.id}, this)">ack</button>`}
+  if (alerts.querySelector("p")) alerts.innerHTML = "";
+  const el = document.createElement("div");
+  el.id = "alert-" + a.id;
+  el.className = "alert " + a.severity + (a.escalated ? " escalated" : "");
+  el.innerHTML = `
+    <span class="sev">${a.severity}${a.escalated ? " · escalated" : ""}</span>
     <div>${a.message}</div>
-    <div style="color:var(--dim);font-size:11px">${new Date(a.created_at).toLocaleTimeString()} · ${a.value}</div>`;
-  box.prepend(div);
+    <div class="meta">${new Date(a.created_at).toLocaleTimeString()}
+      · ${a.rule_key}${a.acked_by ? " · acked by " + a.acked_by : ""}</div>
+    ${a.status === "resolved" ? "" :
+      `<div class="btns">
+        ${a.status === "active" ? `<button onclick="ack(${a.id})">Ack</button>` : ""}
+        <button onclick="resolve(${a.id})">Resolve</button>
+      </div>`}`;
+  alerts.prepend(el);
 }
 
-async function ack(id, btn) {
-  await fetch(`/api/v1/alerts/${id}/ack`, { method:"POST",
-    headers:{ Authorization:`Bearer ${token}` } });
-  btn.remove();
+async function ack(id) {
+  await api(`/api/v1/alerts/${id}/ack`, {method:"POST"});
+  const el = document.getElementById("alert-"+id);
+  if (el) { el.querySelector(".btns")?.remove(); }
+}
+async function resolve(id) {
+  await api(`/api/v1/alerts/${id}/resolve`, {method:"POST"});
+  document.getElementById("alert-"+id)?.remove();
 }
 
 function openSocket() {
@@ -187,12 +228,14 @@ function openSocket() {
     const m = JSON.parse(e.data);
     if (m.patient_id !== patientId) return;
     if (m.type === "observation") push(m.code, m.value, m.t);
-    if (m.type === "alert") addAlert(m);
+    if (m.type === "news") setNews(m.score, m.band);
+    if (m.type === "alert") addAlert({...m, rule_key:"-", acked_by:null});
+    if (m.type === "alert.escalated") {
+      document.getElementById("alert-"+m.id)?.classList.add("escalated");
+    }
   };
-  ws.onclose = () => { document.getElementById("live").classList.remove("on");
-                       setTimeout(openSocket, 2000); };
-  setInterval(() => ws.readyState === 1 && ws.send("ping"), 20000);
+  ws.onclose = () => { live.classList.remove("on"); setTimeout(openSocket, 2000); };
+  setInterval(()=>ws.readyState===1 && ws.send("ping"), 20000);
 }
 </script>
-</body>
-</html>
+</body></html>
